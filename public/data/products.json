@@ -1,14 +1,12 @@
 {
-  "version": 2,
+  "version": 3,
   "settings": {
-    "brandName": "Product information",
-    "publicBaseUrl": "",
-    "batchPrefix": "B"
+    "brandName": "Product information"
   },
   "products": [
     {
       "id": "doc_et-d0726",
-      "name": "ET-D0726 水面款泳池机器人C-DC2604电池组",
+      "name": "ET-D0726 EU Battery Compliance & Traceability Information",
       "model": "ET-D0726",
       "slug": "et-d0726",
       "documentName": "ET-D0726 EU Battery Compliance & Traceability Information.docx",
@@ -19,7 +17,7 @@
     },
     {
       "id": "doc_et-d0727",
-      "name": "ET-D0727 手持泳池清洗机C-DC2605电池组",
+      "name": "ET-D0727 EU Battery Compliance & Traceability Information",
       "model": "ET-D0727",
       "slug": "et-d0727",
       "documentName": "ET-D0727 EU Battery Compliance & Traceability Information.docx",
@@ -30,7 +28,7 @@
     },
     {
       "id": "doc_et-d0728",
-      "name": "ET-D0728 手持泳池清洗机C-DC2607电池组",
+      "name": "ET-D0728 EU Battery Compliance & Traceability Information",
       "model": "ET-D0728",
       "slug": "et-d0728",
       "documentName": "ET-D0728 EU Battery Compliance & Traceability Information.docx",
@@ -41,7 +39,7 @@
     },
     {
       "id": "doc_et-d1813",
-      "name": "ET-D1813 手持泳池清洗机C-DC2606电池组",
+      "name": "ET-D1813 EU Battery Compliance & Traceability Information",
       "model": "ET-D1813",
       "slug": "et-d1813",
       "documentName": "ET-D1813 EU Battery Compliance & Traceability Information.docx",
@@ -52,7 +50,7 @@
     },
     {
       "id": "doc_et-d2405",
-      "name": "ET-D2405 爬壁款泳池机器人C-DC2502电池组",
+      "name": "ET-D2405 EU Battery Compliance & Traceability Information",
       "model": "ET-D2405",
       "slug": "et-d2405",
       "documentName": "ET-D2405 EU Battery Compliance & Traceability Information.docx",
@@ -63,7 +61,7 @@
     },
     {
       "id": "doc_et2310",
-      "name": "ET2310 泳池机器人ET2310和C-DC2504电池组",
+      "name": "ET2310 EU Battery Compliance & Traceability Information",
       "model": "ET2310",
       "slug": "et2310",
       "documentName": "ET2310 EU Battery Compliance & Traceability Information.docx",
@@ -74,7 +72,7 @@
     },
     {
       "id": "doc_ry-bp-4-0ah",
-      "name": "RY-BP-4.0AH MZK 5C 4.0AH电池包",
+      "name": "RY-BP-4.0AH EU Battery Compliance & Traceability Information",
       "model": "RY-BP-4.0AH",
       "slug": "ry-bp-4-0ah",
       "documentName": "RY-BP-4.0AH EU Battery Compliance & Traceability Information.docx",

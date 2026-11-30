@@ -1,52 +1,11 @@
 import QRCode from "qrcode";
-import type { SiteSettings } from "./types";
 
 export function currentPublicBaseUrl(): string {
-  return window.location.href.split("#")[0];
+  return window.location.href.split("#")[0].replace(/\/+$/, "");
 }
 
-export function normalizedBaseUrl(value: string): string {
-  return value.trim().replace(/#.*$/, "").replace(/\/+$/, "");
-}
-
-export function getBeijingDateParts(date = new Date()): {
-  year: string;
-  month: string;
-} {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Shanghai",
-    year: "numeric",
-    month: "2-digit",
-  }).formatToParts(date);
-  return {
-    year: parts.find((part) => part.type === "year")?.value ?? "",
-    month: parts.find((part) => part.type === "month")?.value ?? "",
-  };
-}
-
-export function getCurrentBatch(
-  prefix: string,
-  date = new Date(),
-): string {
-  const { year, month } = getBeijingDateParts(date);
-  const cleanPrefix =
-    prefix.replace(/[^a-z0-9-]/gi, "").toUpperCase().slice(0, 8) || "B";
-  return `${cleanPrefix}${year}${month}`;
-}
-
-export function getBatchMonthLabel(date = new Date()): string {
-  const { year, month } = getBeijingDateParts(date);
-  return `${year}-${month}`;
-}
-
-export function productPublicUrl(
-  settings: SiteSettings,
-  slug: string,
-  batch = getCurrentBatch(settings.batchPrefix),
-): string {
-  const base =
-    normalizedBaseUrl(settings.publicBaseUrl) || currentPublicBaseUrl();
-  return `${base}/#/p/${encodeURIComponent(slug)}/${encodeURIComponent(batch)}`;
+export function productPublicUrl(slug: string): string {
+  return `${currentPublicBaseUrl()}/#/p/${encodeURIComponent(slug)}`;
 }
 
 export async function qrSvgDataUrl(

@@ -13,6 +13,10 @@ export function findModelFromText(text: string): string {
   return match?.[1]?.trim() ?? "";
 }
 
+export function englishProductNameFromFile(fileName: string): string {
+  return fileName.replace(/\.docx$/i, "").trim();
+}
+
 export function makeProduct(
   input: Omit<ProductDocument, "id" | "slug" | "createdAt" | "updatedAt">,
 ): ProductDocument {

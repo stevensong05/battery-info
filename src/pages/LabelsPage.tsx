@@ -5,16 +5,9 @@ import {
   Clipboard,
   Download,
   Printer,
-  QrCode,
-  TriangleAlert,
 } from "lucide-react";
 import { QrImage } from "../components/QrImage";
-import {
-  downloadQrSvg,
-  getBatchMonthLabel,
-  getCurrentBatch,
-  productPublicUrl,
-} from "../lib/qr";
+import { downloadQrSvg, productPublicUrl } from "../lib/qr";
 import type { BatteryData, ProductDocument } from "../lib/types";
 
 interface LabelsPageProps {
@@ -23,23 +16,18 @@ interface LabelsPageProps {
 }
 
 export function LabelsPage({ data, onNavigate }: LabelsPageProps) {
-  const [now, setNow] = useState(() => new Date());
   const [selected, setSelected] = useState<Set<string>>(
     () => new Set(data.products.map((product) => product.id)),
   );
   const [notice, setNotice] = useState("");
-  const batch = getCurrentBatch(data.settings.batchPrefix, now);
-
-  useEffect(() => {
-    const timer = window.setInterval(() => setNow(new Date()), 60_000);
-    return () => window.clearInterval(timer);
-  }, []);
 
   useEffect(() => {
     setSelected((current) => {
       const ids = new Set(data.products.map((product) => product.id));
       const retained = new Set([...current].filter((id) => ids.has(id)));
-      if (!retained.size) data.products.forEach((product) => retained.add(product.id));
+      if (!retained.size) {
+        data.products.forEach((product) => retained.add(product.id));
+      }
       return retained;
     });
   }, [data.products]);
@@ -59,7 +47,7 @@ export function LabelsPage({ data, onNavigate }: LabelsPageProps) {
   };
 
   const copyUrl = async (product: ProductDocument) => {
-    const url = productPublicUrl(data.settings, product.slug, batch);
+    const url = productPublicUrl(product.slug);
     try {
       await navigator.clipboard.writeText(url);
       setNotice("链接已复制");
@@ -92,31 +80,19 @@ export function LabelsPage({ data, onNavigate }: LabelsPageProps) {
       </header>
 
       <main className="admin-content">
-        <section className="page-intro labels-intro">
+        <section className="page-intro">
           <div>
-            <span className="eyebrow">MONTHLY LABELS</span>
-            <h1>批次二维码</h1>
-            <p>批次号根据北京时间自动更新，每月生成一组新的二维码。</p>
-          </div>
-          <div className="batch-summary">
-            <span>当前生产批次</span>
-            <strong>{batch}</strong>
-            <small>批次月份 {getBatchMonthLabel(now)}</small>
+            <span className="eyebrow">PRODUCT QR CODES</span>
+            <h1>二维码中心</h1>
+            <p>每个产品对应唯一二维码，产品更新后二维码地址保持不变。</p>
           </div>
         </section>
-
-        {!data.settings.publicBaseUrl && (
-          <div className="notice notice-warning">
-            <TriangleAlert size={17} />
-            尚未设置正式公开网站地址，当前二维码会指向本地或当前部署地址。
-          </div>
-        )}
 
         <section className="panel label-controls">
           <div className="panel-heading">
             <div>
               <h2>选择产品</h2>
-              <p>批次变化后请重新打印并更换标签。</p>
+              <p>产品经理和管理员可以打印、复制链接或下载 SVG。</p>
             </div>
             <div className="selection-buttons">
               <button
@@ -145,7 +121,7 @@ export function LabelsPage({ data, onNavigate }: LabelsPageProps) {
                 </span>
                 <QrImage
                   className="label-product-qr"
-                  value={productPublicUrl(data.settings, product.slug, batch)}
+                  value={productPublicUrl(product.slug)}
                 />
                 <span>
                   <strong>{product.model}</strong>
@@ -165,14 +141,12 @@ export function LabelsPage({ data, onNavigate }: LabelsPageProps) {
           </div>
           <div className="selected-list">
             {selectedProducts.map((product) => {
-              const url = productPublicUrl(data.settings, product.slug, batch);
+              const url = productPublicUrl(product.slug);
               return (
                 <div className="selected-row" key={product.id}>
                   <QrImage value={url} />
                   <div>
-                    <strong>
-                      {product.model} · {batch}
-                    </strong>
+                    <strong>{product.model}</strong>
                     <span>{product.name}</span>
                     <small>{url}</small>
                   </div>
@@ -187,10 +161,7 @@ export function LabelsPage({ data, onNavigate }: LabelsPageProps) {
                     type="button"
                     title="下载 SVG"
                     onClick={() =>
-                      downloadQrSvg(
-                        url,
-                        `${product.model}-${batch}-qr.svg`,
-                      )
+                      downloadQrSvg(url, `${product.model}-qr.svg`)
                     }
                   >
                     <Download size={16} />
@@ -215,12 +186,11 @@ export function LabelsPage({ data, onNavigate }: LabelsPageProps) {
               <div>
                 <small>MODEL</small>
                 <strong>{product.model}</strong>
-                <span>BATCH</span>
-                <b>{batch}</b>
+                <span>PRODUCT INFORMATION</span>
               </div>
               <QrImage
                 className="print-label-qr"
-                value={productPublicUrl(data.settings, product.slug, batch)}
+                value={productPublicUrl(product.slug)}
               />
             </div>
           </article>

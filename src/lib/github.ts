@@ -1,14 +1,45 @@
-import type { BatteryData } from "./types";
+import type {
+  AccessRole,
+  BatteryData,
+  SessionUser,
+} from "./types";
+import type { RepoConfig } from "./site";
 
-export interface GithubConfig {
-  owner: string;
-  repo: string;
-  branch: string;
-}
-
-const CONFIG_KEY = "cellpass:github-config:v1";
 const TOKEN_KEY = "cellpass:github-token:v1";
 const DATA_PATH = "public/data/products.json";
+
+interface GithubPermissions {
+  admin?: boolean;
+  maintain?: boolean;
+  push?: boolean;
+  triage?: boolean;
+  pull?: boolean;
+}
+
+interface GithubUserResponse {
+  login: string;
+  name: string | null;
+  avatar_url: string;
+}
+
+interface GithubRepoResponse {
+  permissions?: GithubPermissions;
+}
+
+interface ContentsResponse {
+  sha: string;
+  content?: string;
+  download_url?: string;
+}
+
+class GithubApiError extends Error {
+  constructor(
+    message: string,
+    public readonly status: number,
+  ) {
+    super(message);
+  }
+}
 
 function encodeBase64Utf8(value: string): string {
   const bytes = new TextEncoder().encode(value);
@@ -28,27 +59,6 @@ function decodeBase64Utf8(value: string): string {
   return new TextDecoder().decode(bytes);
 }
 
-export function loadGithubConfig(): GithubConfig {
-  try {
-    const stored = localStorage.getItem(CONFIG_KEY);
-    if (stored) return JSON.parse(stored) as GithubConfig;
-  } catch {
-    // Fall through to the default configuration.
-  }
-  return { owner: "", repo: "", branch: "main" };
-}
-
-export function saveGithubConfig(config: GithubConfig): void {
-  localStorage.setItem(
-    CONFIG_KEY,
-    JSON.stringify({
-      owner: config.owner.trim(),
-      repo: config.repo.trim(),
-      branch: config.branch.trim() || "main",
-    }),
-  );
-}
-
 export function loadGithubToken(): string {
   return sessionStorage.getItem(TOKEN_KEY) ?? "";
 }
@@ -61,33 +71,23 @@ export function saveGithubToken(token: string): void {
   }
 }
 
-function validateConfig(config: GithubConfig, token: string): void {
-  if (!config.owner.trim() || !config.repo.trim()) {
-    throw new Error("请先填写 GitHub 用户名和仓库名。");
-  }
-  if (!token.trim()) {
-    throw new Error("请填写 GitHub 访问令牌。");
-  }
-}
-
-async function githubRequest<T>(
-  config: GithubConfig,
+async function githubApi<T>(
   token: string,
   path: string,
   init?: RequestInit,
 ): Promise<T> {
-  const response = await fetch(
-    `https://api.github.com/repos/${encodeURIComponent(config.owner)}/${encodeURIComponent(config.repo)}${path}`,
-    {
-      ...init,
-      headers: {
-        Accept: "application/vnd.github+json",
-        Authorization: `Bearer ${token.trim()}`,
-        "X-GitHub-Api-Version": "2022-11-28",
-        ...(init?.headers ?? {}),
-      },
+  if (!token.trim()) {
+    throw new Error("请输入 GitHub 访问令牌。");
+  }
+  const response = await fetch(`https://api.github.com${path}`, {
+    ...init,
+    headers: {
+      Accept: "application/vnd.github+json",
+      Authorization: `Bearer ${token.trim()}`,
+      "X-GitHub-Api-Version": "2022-11-28",
+      ...(init?.headers ?? {}),
     },
-  );
+  });
 
   if (!response.ok) {
     let message = `GitHub API 返回 ${response.status}`;
@@ -98,42 +98,92 @@ async function githubRequest<T>(
       // Keep the status-based message.
     }
     if (response.status === 401) {
-      throw new Error("GitHub 令牌无效或已过期。");
+      throw new GithubApiError("GitHub 令牌无效或已过期。", 401);
     }
     if (response.status === 403) {
-      throw new Error(`没有仓库写入权限：${message}`);
+      throw new GithubApiError(`GitHub 拒绝了本次操作：${message}`, 403);
     }
     if (response.status === 404) {
-      throw new Error("找不到仓库或数据文件，请检查用户名、仓库名和分支。");
+      throw new GithubApiError("找不到仓库或数据文件。", 404);
     }
-    throw new Error(message);
+    throw new GithubApiError(message, response.status);
   }
   return (await response.json()) as T;
 }
 
-interface ContentsResponse {
-  sha: string;
-  content?: string;
-  download_url?: string;
+function repoPath(config: RepoConfig, path: string): string {
+  return `/repos/${encodeURIComponent(config.owner)}/${encodeURIComponent(config.repo)}${path}`;
+}
+
+export function resolveAccessRole(
+  login: string,
+  owner: string,
+  permissions: GithubPermissions = {},
+): AccessRole {
+  if (
+    login.toLowerCase() === owner.toLowerCase() ||
+    permissions.admin === true
+  ) {
+    return "admin";
+  }
+  if (permissions.push === true || permissions.maintain === true) {
+    return "product-manager";
+  }
+  return "viewer";
+}
+
+export async function authenticateGithub(
+  config: RepoConfig,
+  token: string,
+): Promise<SessionUser> {
+  const user = await githubApi<GithubUserResponse>(token, "/user");
+  let role: AccessRole = "viewer";
+
+  try {
+    const repository = await githubApi<GithubRepoResponse>(
+      token,
+      repoPath(config, ""),
+    );
+    role = resolveAccessRole(
+      user.login,
+      config.owner,
+      repository.permissions,
+    );
+  } catch (error) {
+    if (
+      !(error instanceof GithubApiError) ||
+      (error.status !== 403 && error.status !== 404)
+    ) {
+      throw error;
+    }
+  }
+
+  return {
+    login: user.login,
+    name: user.name || user.login,
+    avatarUrl: user.avatar_url,
+    role,
+  };
 }
 
 export async function readGithubData(
-  config: GithubConfig,
+  config: RepoConfig,
   token: string,
 ): Promise<{ data: BatteryData; sha: string }> {
-  validateConfig(config, token);
   const branch = config.branch.trim() || "main";
-  const payload = await githubRequest<ContentsResponse>(
-    config,
+  const payload = await githubApi<ContentsResponse>(
     token,
-    `/contents/${DATA_PATH}?ref=${encodeURIComponent(branch)}`,
+    repoPath(
+      config,
+      `/contents/${DATA_PATH}?ref=${encodeURIComponent(branch)}`,
+    ),
   );
   if (!payload.content) {
     throw new Error("GitHub 数据文件为空或格式无法读取。");
   }
   const data = JSON.parse(decodeBase64Utf8(payload.content)) as BatteryData;
   if (
-    data.version !== 2 ||
+    data.version !== 3 ||
     !Array.isArray(data.products) ||
     !data.settings ||
     data.products.some(
@@ -150,54 +200,46 @@ export async function readGithubData(
 }
 
 export async function writeGithubData(
-  config: GithubConfig,
+  config: RepoConfig,
   token: string,
   data: BatteryData,
 ): Promise<void> {
-  validateConfig(config, token);
   const branch = config.branch.trim() || "main";
   let sha: string | undefined;
   try {
-    const current = await githubRequest<ContentsResponse>(
-      config,
+    const current = await githubApi<ContentsResponse>(
       token,
-      `/contents/${DATA_PATH}?ref=${encodeURIComponent(branch)}`,
+      repoPath(
+        config,
+        `/contents/${DATA_PATH}?ref=${encodeURIComponent(branch)}`,
+      ),
     );
     sha = current.sha;
   } catch (error) {
-    if (
-      !(error instanceof Error) ||
-      !error.message.includes("找不到仓库或数据文件")
-    ) {
+    if (!(error instanceof GithubApiError) || error.status !== 404) {
       throw error;
     }
   }
 
-  await githubRequest<unknown>(
-    config,
-    token,
-    `/contents/${DATA_PATH}`,
-    {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        message: `Update battery product data (${new Date().toISOString()})`,
-        content: encodeBase64Utf8(`${JSON.stringify(data, null, 2)}\n`),
-        branch,
-        ...(sha ? { sha } : {}),
-      }),
-    },
-  );
+  await githubApi<unknown>(token, repoPath(config, `/contents/${DATA_PATH}`), {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      message: `Update battery product data (${new Date().toISOString()})`,
+      content: encodeBase64Utf8(`${JSON.stringify(data, null, 2)}\n`),
+      branch,
+      ...(sha ? { sha } : {}),
+    }),
+  });
 }
 
 async function uploadRepoFile(
-  config: GithubConfig,
+  config: RepoConfig,
   token: string,
   file: File,
   path: string,
   commitMessage: string,
 ): Promise<string> {
-  validateConfig(config, token);
   const buffer = await file.arrayBuffer();
   let binary = "";
   const bytes = new Uint8Array(buffer);
@@ -208,26 +250,21 @@ async function uploadRepoFile(
     );
   }
 
-  await githubRequest<unknown>(
-    config,
-    token,
-    `/contents/${path}`,
-    {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        message: commitMessage,
-        content: btoa(binary),
-        branch: config.branch.trim() || "main",
-      }),
-    },
-  );
+  await githubApi<unknown>(token, repoPath(config, `/contents/${path}`), {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      message: commitMessage,
+      content: btoa(binary),
+      branch: config.branch.trim() || "main",
+    }),
+  });
 
   return `products/${path.split("/").pop()}`;
 }
 
 export async function uploadProductDocument(
-  config: GithubConfig,
+  config: RepoConfig,
   token: string,
   file: File,
   slug: string,

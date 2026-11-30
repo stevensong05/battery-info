@@ -1,122 +1,145 @@
 # 电池产品二维码管理系统
 
-产品经理登录后，只需填写产品名称并上传 `.docx` 文档。系统会自动：
+产品经理登录后上传 `.docx` 文件。系统自动提取产品型号，并将 Word 正文、列表、表格和普通图片转换成英文产品页。每个产品对应一个固定二维码，产品资料更新后不需要更换二维码。
 
-1. 从 Word 中提取产品型号；
-2. 把 Word 内容转换成扫码页可显示的文字、列表、表格和图片；
-3. 保存原始 Word 文件；
-4. 发布产品并生成当前生产批次的二维码。
+## 当前功能
 
-扫码页不包含复杂的产品卡片或营销设计，只显示产品名称、型号、生产批次和 Word 文档原文。
+- 管理员可以查看和修改全部产品
+- 产品经理可以添加、编辑、删除产品和下载二维码
+- 其他 GitHub 登录账号只能查看
+- 不再显示“GitHub 权限与公开地址”设置区域
+- 不再使用月度生产批次号
+- 扫码页全部为英文
+- 产品名称自动使用 Word 文件名
+- 当前 7 份 Word 已导入
 
-## 当前已导入
+## 权限设置
 
-`products/` 中的 7 份 Word 已生成到网站：
+静态 GitHub Pages 无法安全保存普通密码，因此账号和权限由 GitHub 仓库权限决定：
 
-| 产品型号 | 产品名称 |
+| 仓库身份 | 网站权限 |
 | --- | --- |
-| ET-D0726 | ET-D0726 水面款泳池机器人 C-DC2604 电池组 |
-| ET-D0727 | ET-D0727 手持泳池清洗机 C-DC2605 电池组 |
-| ET-D0728 | ET-D0728 手持泳池清洗机 C-DC2607 电池组 |
-| ET-D1813 | ET-D1813 手持泳池清洗机 C-DC2606 电池组 |
-| ET-D2405 | ET-D2405 爬壁款泳池机器人 C-DC2502 电池组 |
-| ET2310 | ET2310 泳池机器人 ET2310 和 C-DC2504 电池组 |
-| RY-BP-4.0AH | RY-BP-4.0AH MZK 5C 4.0AH 电池包 |
+| 仓库所有者或 Admin | 管理员 |
+| 仓库 Collaborator，权限为 Write | 产品经理 |
+| 其他 GitHub 用户 | 只读 |
 
-原始 Word 已复制到 `public/products/`，扫码页可以直接下载。
+增加产品经理账号：
 
-## 月批次号规则
+1. 进入 GitHub 仓库 `Settings → Collaborators`。
+2. 点击 `Add people`。
+3. 输入产品经理的 GitHub 用户名。
+4. 授予 `Write` 权限。
+5. 产品经理接受邀请后即可登录网站管理产品。
 
-默认批次前缀为 `B`，格式为：
+不要共享管理员自己的 Token。每位使用者应使用自己的 GitHub 账号和 Token。
 
-```text
-B + 年份 + 月份
-```
+## GitHub Token
 
-例如 2026 年 11 月为 `B202611`，2026 年 12 月会自动变为 `B202612`。日期按北京时间计算，无需人工修改数据库。
-
-二维码链接包含月份批次：
+管理员和产品经理的 Fine-grained Token 至少需要：
 
 ```text
-https://qr.example.com/#/p/et-d0726/B202611
+Repository access：只选择 battery-info
+Repository permissions → Contents：Read and write
 ```
 
-每个月进入“批次二维码”页面时，系统会自动显示新批次和新链接。旧批次链接仍可打开对应产品文档，便于已打印标签继续使用。
+只读用户可以创建无 Contents 写权限的 Token。网站会调用 GitHub 接口确认当前用户身份和仓库权限，不能只通过修改网页按钮越权。
 
-## 本地查看
+Token 只保存在当前浏览器会话中，关闭浏览器会话后需要重新登录。
+
+## 产品经理操作
+
+1. 打开网站并登录。
+2. 在“上传产品”中选择 `.docx`。
+3. 系统读取 Word 文件名作为英文产品名称。
+4. 系统从文档中读取 `Model` 作为产品型号。
+5. 点击“添加并生成二维码”。
+6. 进入“二维码中心”复制链接或下载 SVG。
+
+更新产品时点击产品卡片内的“替换 Word”。产品网址和二维码保持不变。
+
+## 二维码规则
+
+每个产品的二维码固定为：
+
+```text
+https://你的网站地址/#/p/产品路径
+```
+
+例如：
+
+```text
+https://qr.example.com/#/p/et-d0726
+```
+
+产品资料更新后，二维码不变。删除产品后，该产品二维码会显示英文的
+`Product not found`。
+
+## 英文产品页
+
+扫码页只显示：
+
+- 英文产品名称
+- 产品型号
+- Word 文档英文内容
+
+页面语言、标题、缺失产品提示和打印标签均为英文。
+
+## 当前产品
+
+- ET-D0726 EU Battery Compliance & Traceability Information
+- ET-D0727 EU Battery Compliance & Traceability Information
+- ET-D0728 EU Battery Compliance & Traceability Information
+- ET-D1813 EU Battery Compliance & Traceability Information
+- ET-D2405 EU Battery Compliance & Traceability Information
+- ET2310 EU Battery Compliance & Traceability Information
+- RY-BP-4.0AH EU Battery Compliance & Traceability Information
+
+## 本地运行
 
 ```bash
 npm install
 npm run dev
 ```
 
-打开 `http://localhost:5173`。
-
-生产构建与测试：
+测试和构建：
 
 ```bash
 npm test
 npm run build
 ```
 
-## 产品经理使用方式
-
-1. 在页面顶部点击“连接 GitHub”。
-2. 填写 GitHub 用户名、仓库名、分支和访问令牌。
-3. 填写正式公开网址，例如 `https://qr.example.com`。
-4. 点击“连接 GitHub”。
-5. 在“添加新产品”中填写产品名称并选择 Word。
-6. 点击“添加并发布”。
-7. 进入“批次二维码”，打印本月标签。
-
-GitHub 令牌建议使用 Fine-grained token，只授权目标仓库，权限选择 **Contents: Read and write**。令牌只保存在当前浏览器会话，不会写入代码或产品数据。
-
-## 7 份 Word 的重新生成
-
-把 Word 放到 `products/` 后执行：
+重新读取 `products/` 中的全部 Word：
 
 ```bash
 npm run generate:products
 ```
 
-命令会重新解析 `products/` 下的全部 `.docx`，生成 `public/data/products.json`，并把原始文件复制到 `public/products/`。
+该命令会按 `products/` 重建初始产品数据和 `public/products/` 中的 Word
+副本。如果网页后台已经新增产品，请先导出或备份 GitHub 数据，避免覆盖。
 
-注意：这个命令会按 `products/` 中的文件重建初始产品清单。如果已经通过网页后台增加了新产品，请不要直接运行它覆盖线上数据，应先做好 GitHub 或 JSON 备份。
+## GitHub Pages
 
-## 部署到 GitHub Pages
+自动部署文件：
 
-项目已包含 [deploy.yml](.github/workflows/deploy.yml)。
-
-如果 macOS 访达看不到 `.github` 文件夹，请按 `Command + Shift + .`
-显示隐藏文件。压缩包内还提供了可见副本
-[github-workflows/deploy.yml](github-workflows/deploy.yml)，具体上传方法见
-[GITHUB上传说明.md](GITHUB上传说明.md)。
-
-```bash
-git remote add origin https://github.com/你的用户名/battery-qr-portal.git
-git push -u origin main
+```text
+.github/workflows/deploy.yml
 ```
 
-然后在 GitHub 仓库中：
+如果 macOS 访达不显示隐藏文件，按 `Command + Shift + .`。可见副本位于：
 
-1. 打开 `Settings → Pages`。
-2. 把 Source 设为 **GitHub Actions**。
-3. 等待部署完成。
-4. 如需绑定 Cloudflare 域名，建议使用 `qr.example.com`。
-5. Cloudflare 添加 CNAME 指向 `你的用户名.github.io`，首次验证时使用 DNS only。
-6. GitHub Pages 填写自定义域名并启用 HTTPS。
-7. 在 `public/CNAME` 写入正式域名后再次推送。
+```text
+github-workflows/deploy.yml
+```
 
-## 数据位置
+GitHub 仓库中的 `Settings → Pages → Source` 必须设为
+`GitHub Actions`。
 
-- 产品数据：`public/data/products.json`
-- 原始 Word：`public/products/`
-- Word 源文件：`products/`
-- GitHub 自动部署：`.github/workflows/deploy.yml`
+## 网站配置
 
-## 使用边界
+在 GitHub Pages 地址下，网站会自动识别仓库所有者、仓库名和 `main` 分支。使用自定义域名时，默认仓库配置位于：
 
-- 当前二维码是“产品型号 + 月份批次”级，不是每一个电池包唯一序列号。
-- 同一产品更新 Word 后，旧二维码会显示最新文档，但保留打印时的批次号。
-- 如果以后要求每个电池包唯一追溯，需要增加序列号和逐台数据，而不能只使用月度批次。
-- Word 的复杂分页、文本框、浮动图片或特殊字体可能无法完全复刻到浏览器；正文、标题、项目符号、表格和常规图片会保留。
+```text
+src/lib/site.ts
+```
+
+如果实际 GitHub 用户名或仓库名不是 `stevensong05/battery-info`，需要在这里修改。

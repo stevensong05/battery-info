@@ -1,8 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Check,
-  ChevronDown,
-  ExternalLink,
   FileText,
   Github,
   Link2,
@@ -11,34 +9,39 @@ import {
   Pencil,
   Plus,
   QrCode,
-  RefreshCw,
-  ShieldCheck,
+  Shield,
   Trash2,
   Upload,
+  UserRound,
 } from "lucide-react";
 import { QrImage } from "../components/QrImage";
-import { formatDate, resolvedAsset } from "../lib/format";
-import { findModelFromText, makeProduct } from "../lib/data";
+import { formatDate } from "../lib/format";
 import {
-  loadGithubConfig,
+  englishProductNameFromFile,
+  findModelFromText,
+  makeProduct,
+} from "../lib/data";
+import {
   loadGithubToken,
-  readGithubData,
-  saveGithubConfig,
-  saveGithubToken,
   uploadProductDocument,
   writeGithubData,
 } from "../lib/github";
-import type { GithubConfig } from "../lib/github";
-import {
-  getBatchMonthLabel,
-  getCurrentBatch,
-  productPublicUrl,
-} from "../lib/qr";
-import type { BatteryData, ProductDocument } from "../lib/types";
+import { productPublicUrl } from "../lib/qr";
+import { githubRepository } from "../lib/site";
+import type {
+  BatteryData,
+  ProductDocument,
+  SessionUser,
+} from "../lib/types";
 import { convertWordDocument } from "../lib/word";
 
 interface AdminPageProps {
   data: BatteryData;
+  session: SessionUser | null;
+  authBusy: boolean;
+  authError: string;
+  onLogin: (token: string) => Promise<void>;
+  onLogout: () => void;
   onDataChange: (data: BatteryData) => void;
   onNavigate: (path: string) => void;
 }
@@ -48,24 +51,26 @@ interface ConvertedWord {
   text: string;
   file: File;
   model: string;
+  name: string;
 }
+
+const roleLabels = {
+  admin: "管理员",
+  "product-manager": "产品经理",
+  viewer: "只读用户",
+};
 
 export function AdminPage({
   data,
+  session,
+  authBusy,
+  authError,
+  onLogin,
+  onLogout,
   onDataChange,
   onNavigate,
 }: AdminPageProps) {
-  const [config, setConfig] = useState<GithubConfig>(loadGithubConfig);
   const [token, setToken] = useState(loadGithubToken);
-  const [publicBaseUrl, setPublicBaseUrl] = useState(
-    data.settings.publicBaseUrl,
-  );
-  const [batchPrefix, setBatchPrefix] = useState(data.settings.batchPrefix);
-  const [now, setNow] = useState(() => new Date());
-  const [connectionOpen, setConnectionOpen] = useState(
-    !config.owner || !config.repo || !token,
-  );
-  const [name, setName] = useState("");
   const [converted, setConverted] = useState<ConvertedWord | null>(null);
   const [converting, setConverting] = useState(false);
   const [busy, setBusy] = useState("");
@@ -75,8 +80,8 @@ export function AdminPage({
   } | null>(null);
   const addFileRef = useRef<HTMLInputElement>(null);
 
-  const connected = Boolean(config.owner && config.repo && token);
-  const batch = getCurrentBatch(batchPrefix, now);
+  const canManage =
+    session?.role === "admin" || session?.role === "product-manager";
   const sortedProducts = useMemo(
     () =>
       [...data.products].sort(
@@ -88,61 +93,90 @@ export function AdminPage({
   );
 
   useEffect(() => {
-    const timer = window.setInterval(() => setNow(new Date()), 60_000);
-    return () => window.clearInterval(timer);
-  }, []);
+    if (!session) setToken(loadGithubToken());
+  }, [session]);
 
-  const saveData = async (next: BatteryData) => {
-    await writeGithubData(config, token, next);
-    onDataChange(next);
-  };
-
-  const connect = async () => {
-    setBusy("connect");
+  const login = async () => {
     setMessage(null);
     try {
-      if (!config.owner || !config.repo) {
-        throw new Error("请填写 GitHub 仓库，例如 stevensong05/battery-qr-portal。");
-      }
-      if (!token.trim()) {
-        throw new Error("请填写 GitHub 访问令牌。");
-      }
-      if (
-        publicBaseUrl &&
-        !/^https:\/\/[^/]+/i.test(publicBaseUrl.trim())
-      ) {
-        throw new Error("公开网站地址必须以 https:// 开头。");
-      }
-      const remote = await readGithubData(config, token);
-      const next: BatteryData = {
-        ...remote.data,
-        settings: {
-          ...remote.data.settings,
-          publicBaseUrl: publicBaseUrl.trim(),
-          batchPrefix: batchPrefix.trim() || "B",
-        },
-      };
-      await writeGithubData(config, token, next);
-      saveGithubConfig(config);
-      saveGithubToken(token);
-      onDataChange(next);
-      setConnectionOpen(false);
-      setMessage({ type: "success", text: "GitHub 已连接，可以开始添加产品。" });
+      await onLogin(token);
     } catch (error) {
       setMessage({
         type: "error",
-        text: error instanceof Error ? error.message : "连接失败。",
+        text: error instanceof Error ? error.message : "登录失败。",
       });
-    } finally {
-      setBusy("");
     }
   };
 
-  const disconnect = () => {
-    saveGithubToken("");
-    setToken("");
-    setConnectionOpen(true);
-    setMessage(null);
+  if (!session) {
+    return (
+      <main className="login-page">
+        <section className="login-card">
+          <div className="login-mark">
+            <FileText size={24} />
+          </div>
+          <span className="eyebrow">ACCOUNT LOGIN</span>
+          <h1>电池产品信息管理</h1>
+          <p>
+            使用 GitHub 账号访问。管理员和产品经理可以维护产品，其他账号仅可查看。
+          </p>
+          <label className="field">
+            <span>GitHub 访问令牌</span>
+            <input
+              type="password"
+              autoComplete="off"
+              value={token}
+              onChange={(event) => setToken(event.target.value)}
+              placeholder="github_pat_..."
+              onKeyDown={(event) => {
+                if (event.key === "Enter") login();
+              }}
+            />
+          </label>
+          {(authError || message?.type === "error") && (
+            <div className="login-error">
+              {authError || message?.text}
+            </div>
+          )}
+          <button
+            className="button button-primary button-full"
+            type="button"
+            disabled={authBusy}
+            onClick={login}
+          >
+            {authBusy ? (
+              <LoaderCircle className="spin" size={16} />
+            ) : (
+              <Github size={16} />
+            )}
+            {authBusy ? "正在验证账号…" : "登录"}
+          </button>
+          <div className="login-roles">
+            <span>
+              <Shield size={14} />
+              管理员：仓库所有者或 Admin
+            </span>
+            <span>
+              <Pencil size={14} />
+              产品经理：仓库 Write 权限
+            </span>
+            <span>
+              <UserRound size={14} />
+              其他账号：只能查看
+            </span>
+          </div>
+          <small className="login-repository">
+            {githubRepository.owner}/{githubRepository.repo}
+          </small>
+        </section>
+      </main>
+    );
+  }
+
+  const saveData = async (next: BatteryData) => {
+    if (!canManage) throw new Error("当前账号只有查看权限。");
+    await writeGithubData(githubRepository, loadGithubToken(), next);
+    onDataChange(next);
   };
 
   const chooseWord = async (file: File | undefined) => {
@@ -151,16 +185,13 @@ export function AdminPage({
     setMessage(null);
     try {
       const result = await convertWordDocument(file);
-      const model = findModelFromText(result.text) || name.trim() || "PRODUCT";
-      setConverted({ ...result, file, model });
-      if (!name.trim()) {
-        setName(
-          file.name
-            .replace(/\.docx$/i, "")
-            .replace(/\s*二维码标签信息.*$/i, "")
-            .trim(),
-        );
-      }
+      const model = findModelFromText(result.text) || "PRODUCT";
+      setConverted({
+        ...result,
+        file,
+        model,
+        name: englishProductNameFromFile(file.name),
+      });
     } catch (error) {
       setConverted(null);
       setMessage({
@@ -174,56 +205,36 @@ export function AdminPage({
   };
 
   const addProduct = async () => {
-    if (!connected) {
-      setConnectionOpen(true);
-      setMessage({ type: "error", text: "请先连接 GitHub，再添加产品。" });
-      return;
-    }
-    if (!name.trim() || !converted) {
-      setMessage({
-        type: "error",
-        text: "请填写产品名称并上传 Word 文档。",
-      });
-      return;
-    }
-
+    if (!canManage || !converted) return;
     setBusy("add");
     setMessage(null);
     try {
-      const slug = makeProduct({
-        name,
+      const candidate = makeProduct({
+        name: converted.name,
         model: converted.model,
         documentName: converted.file.name,
         documentUrl: "",
         documentHtml: converted.html,
-      }).slug;
-      if (data.products.some((product) => product.slug === slug)) {
+      });
+      if (data.products.some((product) => product.slug === candidate.slug)) {
         throw new Error(`型号 ${converted.model} 已存在，请直接替换原产品文档。`);
       }
 
       const documentUrl = await uploadProductDocument(
-        config,
-        token,
+        githubRepository,
+        loadGithubToken(),
         converted.file,
-        slug,
+        candidate.slug,
       );
-      const product = makeProduct({
-        name: name.trim(),
-        model: converted.model,
-        documentName: converted.file.name,
-        documentUrl,
-        documentHtml: converted.html,
-      });
-      const next: BatteryData = {
+      const product = { ...candidate, documentUrl };
+      await saveData({
         ...data,
         products: [product, ...data.products],
-      };
-      await saveData(next);
-      setName("");
+      });
       setConverted(null);
       setMessage({
         type: "success",
-        text: `${product.model} 已发布，当前批次二维码已经可以生成。`,
+        text: `${product.name} 已发布，并生成了独立二维码。`,
       });
     } catch (error) {
       setMessage({
@@ -239,20 +250,21 @@ export function AdminPage({
     product: ProductDocument,
     file: File | undefined,
   ) => {
-    if (!file || !connected) return;
+    if (!file || !canManage) return;
     setBusy(product.id);
     setMessage(null);
     try {
       const result = await convertWordDocument(file);
       const model = findModelFromText(result.text) || product.model;
       const documentUrl = await uploadProductDocument(
-        config,
-        token,
+        githubRepository,
+        loadGithubToken(),
         file,
         product.slug,
       );
       const updated: ProductDocument = {
         ...product,
+        name: englishProductNameFromFile(file.name),
         model,
         documentName: file.name,
         documentUrl,
@@ -265,10 +277,7 @@ export function AdminPage({
           item.id === product.id ? updated : item,
         ),
       });
-      setMessage({
-        type: "success",
-        text: `${product.name} 的 Word 文档已更新。`,
-      });
+      setMessage({ type: "success", text: `${updated.name} 已更新。` });
     } catch (error) {
       setMessage({
         type: "error",
@@ -279,36 +288,11 @@ export function AdminPage({
     }
   };
 
-  const renameProduct = async (product: ProductDocument) => {
-    if (!connected) return;
-    const nextName = window.prompt("修改产品名称", product.name)?.trim();
-    if (!nextName || nextName === product.name) return;
-    setBusy(product.id);
-    try {
-      await saveData({
-        ...data,
-        products: data.products.map((item) =>
-          item.id === product.id
-            ? { ...item, name: nextName, updatedAt: new Date().toISOString() }
-            : item,
-        ),
-      });
-      setMessage({ type: "success", text: "产品名称已更新。" });
-    } catch (error) {
-      setMessage({
-        type: "error",
-        text: error instanceof Error ? error.message : "更新失败。",
-      });
-    } finally {
-      setBusy("");
-    }
-  };
-
   const deleteProduct = async (product: ProductDocument) => {
-    if (!connected) return;
+    if (!canManage) return;
     if (
       !window.confirm(
-        `确定删除“${product.name}”吗？已打印的旧二维码将无法再打开产品页。`,
+        `确定删除“${product.name}”吗？该产品的二维码将无法继续访问。`,
       )
     ) {
       return;
@@ -339,26 +323,34 @@ export function AdminPage({
           </span>
           <div>
             <strong>电池产品二维码</strong>
-            <small>Word 文档产品信息管理</small>
+            <small>Word document product information</small>
           </div>
         </div>
         <div className="topbar-actions">
+          {canManage && (
+            <button
+              className="button button-secondary"
+              type="button"
+              onClick={() => onNavigate("/labels")}
+            >
+              <QrCode size={16} />
+              二维码中心
+            </button>
+          )}
+          <div className="account-chip">
+            <img src={session.avatarUrl} alt="" />
+            <div>
+              <strong>{session.name}</strong>
+              <small>{roleLabels[session.role]}</small>
+            </div>
+          </div>
           <button
-            className="button button-secondary"
+            className="icon-button"
             type="button"
-            onClick={() => onNavigate("/labels")}
+            title="退出登录"
+            onClick={onLogout}
           >
-            <QrCode size={16} />
-            批次二维码
-          </button>
-          <button
-            className={`connection-status ${connected ? "is-connected" : ""}`}
-            type="button"
-            onClick={() => setConnectionOpen((open) => !open)}
-          >
-            {connected ? <Check size={14} /> : <Github size={14} />}
-            {connected ? "GitHub 已连接" : "连接 GitHub"}
-            <ChevronDown size={14} />
+            <LogOut size={16} />
           </button>
         </div>
       </header>
@@ -368,12 +360,12 @@ export function AdminPage({
           <div>
             <span className="eyebrow">PRODUCTS</span>
             <h1>产品管理</h1>
-            <p>填写产品名称并上传 Word 文档，扫码页会直接展示文档内容。</p>
+            <p>每个产品对应一个独立二维码，扫码后直接显示英文 Word 信息。</p>
           </div>
-          <div className="batch-summary">
-            <span>本月生产批次</span>
-            <strong>{batch}</strong>
-            <small>{getBatchMonthLabel()} · 每月自动更新</small>
+          <div className="permission-badge">
+            <Shield size={16} />
+            <span>当前权限</span>
+            <strong>{roleLabels[session.role]}</strong>
           </div>
         </section>
 
@@ -381,198 +373,85 @@ export function AdminPage({
           <div className={`notice notice-${message.type}`}>{message.text}</div>
         )}
 
-        {connectionOpen && (
-          <section className="panel connection-panel">
-            <div className="panel-heading">
-              <div>
-                <h2>GitHub 权限与公开地址</h2>
-                <p>
-                  产品经理使用有该仓库 Contents 读写权限的 Token
-                  登录，才能新增和替换产品。
-                </p>
-              </div>
-              {connected && (
-                <button
-                  className="button button-secondary button-small"
-                  type="button"
-                  onClick={disconnect}
-                >
-                  <LogOut size={15} />
-                  断开
-                </button>
-              )}
-            </div>
-            <div className="form-grid">
-              <label className="field">
-                <span>GitHub 用户名</span>
-                <input
-                  value={config.owner}
-                  onChange={(event) =>
-                    setConfig({ ...config, owner: event.target.value.trim() })
-                  }
-                  placeholder="stevensong05"
-                />
-              </label>
-              <label className="field">
-                <span>仓库名称</span>
-                <input
-                  value={config.repo}
-                  onChange={(event) =>
-                    setConfig({ ...config, repo: event.target.value.trim() })
-                  }
-                  placeholder="battery-qr-portal"
-                />
-              </label>
-              <label className="field">
-                <span>分支</span>
-                <input
-                  value={config.branch}
-                  onChange={(event) =>
-                    setConfig({ ...config, branch: event.target.value.trim() })
-                  }
-                  placeholder="main"
-                />
-              </label>
-              <label className="field">
-                <span>GitHub 访问令牌</span>
-                <input
-                  type="password"
-                  autoComplete="off"
-                  value={token}
-                  onChange={(event) => setToken(event.target.value)}
-                  placeholder="github_pat_..."
-                />
-              </label>
-              <label className="field">
-                <span>公开网站地址</span>
-                <input
-                  value={publicBaseUrl}
-                  onChange={(event) => setPublicBaseUrl(event.target.value)}
-                  placeholder="https://qr.example.com"
-                />
-              </label>
-              <label className="field">
-                <span>批次号前缀</span>
-                <input
-                  value={batchPrefix}
-                  onChange={(event) => setBatchPrefix(event.target.value)}
-                  placeholder="B"
-                  maxLength={8}
-                />
-                <small>当前格式：{batch}</small>
-              </label>
-            </div>
-            <div className="connection-footer">
-              <button
-                className="button button-primary"
-                type="button"
-                disabled={busy === "connect"}
-                onClick={connect}
-              >
-                {busy === "connect" ? (
-                  <LoaderCircle className="spin" size={16} />
-                ) : connected ? (
-                  <RefreshCw size={16} />
-                ) : (
-                  <Github size={16} />
-                )}
-                {busy === "connect"
-                  ? "正在验证…"
-                  : connected
-                    ? "保存并刷新权限"
-                    : "连接 GitHub"}
-              </button>
-              <a
-                className="help-link"
-                href="https://github.com/settings/personal-access-tokens/new"
-                target="_blank"
-                rel="noreferrer"
-              >
-                创建访问令牌
-                <ExternalLink size={13} />
-              </a>
-            </div>
-          </section>
+        {!canManage && (
+          <div className="notice notice-warning">
+            当前账号只有查看权限。产品经理需要由仓库管理员在 GitHub
+            仓库的协作者设置中授予 Write 权限。
+          </div>
         )}
 
-        <section className="panel add-panel">
-          <div className="panel-heading">
-            <div>
-              <h2>添加新产品</h2>
-              <p>只需要产品名称和 Word 文档，型号会自动从文档中提取。</p>
+        {canManage && (
+          <section className="panel add-panel">
+            <div className="panel-heading">
+              <div>
+                <h2>上传产品</h2>
+                <p>产品名称自动使用 Word 文件名，型号自动从文档内容提取。</p>
+              </div>
             </div>
-            {!connected && (
-              <span className="permission-hint">
-                <ShieldCheck size={15} />
-                需要先连接 GitHub
-              </span>
-            )}
-          </div>
-          <div className="add-form">
-            <label className="field">
-              <span>产品名称</span>
-              <input
-                value={name}
-                onChange={(event) => setName(event.target.value)}
-                placeholder="例如：ET-D0726 水面款泳池机器人电池组"
-              />
-            </label>
-            <div className="field">
-              <span>Word 文档</span>
-              <input
-                ref={addFileRef}
-                className="visually-hidden"
-                type="file"
-                accept=".docx"
-                onChange={(event) => chooseWord(event.target.files?.[0])}
-              />
+            <div className="add-form">
+              <div className="field">
+                <span>英文产品名称</span>
+                <div className={`read-only-field ${converted ? "has-value" : ""}`}>
+                  {converted?.name || "上传 Word 后自动显示"}
+                </div>
+              </div>
+              <div className="field">
+                <span>Word 文档</span>
+                <input
+                  ref={addFileRef}
+                  className="visually-hidden"
+                  type="file"
+                  accept=".docx"
+                  onChange={(event) => chooseWord(event.target.files?.[0])}
+                />
+                <button
+                  className="file-picker"
+                  type="button"
+                  disabled={converting}
+                  onClick={() => addFileRef.current?.click()}
+                >
+                  {converting ? (
+                    <LoaderCircle className="spin" size={18} />
+                  ) : (
+                    <Upload size={18} />
+                  )}
+                  <span>
+                    {converted?.file.name ||
+                      (converting ? "正在读取 Word…" : "选择 .docx 文档")}
+                  </span>
+                </button>
+              </div>
               <button
-                className="file-picker"
+                className="button button-primary add-button"
                 type="button"
-                disabled={converting}
-                onClick={() => addFileRef.current?.click()}
+                disabled={busy === "add" || !converted}
+                onClick={addProduct}
               >
-                {converting ? (
-                  <LoaderCircle className="spin" size={18} />
+                {busy === "add" ? (
+                  <LoaderCircle className="spin" size={17} />
                 ) : (
-                  <Upload size={18} />
+                  <Plus size={17} />
                 )}
-                <span>
-                  {converted?.file.name ||
-                    (converting ? "正在读取 Word…" : "选择 .docx 文档")}
-                </span>
+                {busy === "add" ? "正在发布…" : "添加并生成二维码"}
               </button>
             </div>
-            <button
-              className="button button-primary add-button"
-              type="button"
-              disabled={!connected || busy === "add" || !converted || !name.trim()}
-              onClick={addProduct}
-            >
-              {busy === "add" ? (
-                <LoaderCircle className="spin" size={17} />
-              ) : (
-                <Plus size={17} />
-              )}
-              {busy === "add" ? "正在发布…" : "添加并发布"}
-            </button>
-          </div>
-          {converted && (
-            <div className="word-read-success">
-              <Check size={16} />
-              <span>
-                已读取 Word，型号：<strong>{converted.model}</strong>
-              </span>
-              <details>
-                <summary>预览识别内容</summary>
-                <div
-                  className="word-content word-content-preview"
-                  dangerouslySetInnerHTML={{ __html: converted.html }}
-                />
-              </details>
-            </div>
-          )}
-        </section>
+            {converted && (
+              <div className="word-read-success">
+                <Check size={16} />
+                <span>
+                  已读取 Word，型号：<strong>{converted.model}</strong>
+                </span>
+                <details>
+                  <summary>预览识别内容</summary>
+                  <div
+                    className="word-content word-content-preview"
+                    dangerouslySetInnerHTML={{ __html: converted.html }}
+                  />
+                </details>
+              </div>
+            )}
+          </section>
+        )}
 
         <section className="product-section">
           <div className="section-heading">
@@ -580,53 +459,42 @@ export function AdminPage({
               <h2>全部产品</h2>
               <p>{data.products.length} 个产品型号</p>
             </div>
-            <button
-              className="button button-secondary"
-              type="button"
-              onClick={() => onNavigate("/labels")}
-            >
-              <QrCode size={16} />
-              打印本月二维码
-            </button>
+            {canManage && (
+              <button
+                className="button button-secondary"
+                type="button"
+                onClick={() => onNavigate("/labels")}
+              >
+                <QrCode size={16} />
+                下载产品二维码
+              </button>
+            )}
           </div>
           <div className="product-grid">
-            {sortedProducts.map((product) => {
-              const publicUrl = productPublicUrl(
-                { ...data.settings, publicBaseUrl },
-                product.slug,
-                batch,
-              );
-              return (
-                <article className="product-card" key={product.id}>
-                  <div className="product-card-main">
-                    <div className="product-copy">
-                      <span className="model-label">{product.model}</span>
-                      <h3>{product.name}</h3>
-                      <p>{product.documentName}</p>
-                      <small>更新于 {formatDate(product.updatedAt)}</small>
-                    </div>
-                    <QrImage className="product-card-qr" value={publicUrl} />
+            {sortedProducts.map((product) => (
+              <article className="product-card" key={product.id}>
+                <div className="product-card-main">
+                  <div className="product-copy">
+                    <span className="model-label">{product.model}</span>
+                    <h3>{product.name}</h3>
+                    <p>{product.documentName}</p>
+                    <small>更新于 {formatDate(product.updatedAt)}</small>
                   </div>
-                  <div className="product-batch">
-                    <span>当前批次</span>
-                    <strong>{batch}</strong>
-                  </div>
-                  <div className="product-actions">
-                    <button
-                      type="button"
-                      onClick={() => onNavigate(`/p/${product.slug}/${batch}`)}
-                    >
-                      <Link2 size={15} />
-                      查看扫码页
-                    </button>
-                    <a
-                      href={resolvedAsset(product.documentUrl)}
-                      download={product.documentName}
-                    >
-                      <FileText size={15} />
-                      原始 Word
-                    </a>
-                    {connected && (
+                  <QrImage
+                    className="product-card-qr"
+                    value={productPublicUrl(product.slug)}
+                  />
+                </div>
+                <div className="product-actions">
+                  <button
+                    type="button"
+                    onClick={() => onNavigate(`/p/${product.slug}`)}
+                  >
+                    <Link2 size={15} />
+                    查看英文扫码页
+                  </button>
+                  {canManage && (
+                    <>
                       <label className="action-label">
                         {busy === product.id ? (
                           <LoaderCircle className="spin" size={15} />
@@ -644,28 +512,20 @@ export function AdminPage({
                           }
                         />
                       </label>
-                    )}
-                    <button
-                      type="button"
-                      disabled={!connected}
-                      onClick={() => renameProduct(product)}
-                    >
-                      <Pencil size={15} />
-                      重命名
-                    </button>
-                    <button
-                      className="danger-action"
-                      type="button"
-                      disabled={!connected}
-                      onClick={() => deleteProduct(product)}
-                    >
-                      <Trash2 size={15} />
-                      删除
-                    </button>
-                  </div>
-                </article>
-              );
-            })}
+                      <button
+                        className="danger-action"
+                        type="button"
+                        disabled={busy === product.id}
+                        onClick={() => deleteProduct(product)}
+                      >
+                        <Trash2 size={15} />
+                        删除
+                      </button>
+                    </>
+                  )}
+                </div>
+              </article>
+            ))}
           </div>
         </section>
       </main>

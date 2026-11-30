@@ -12,12 +12,19 @@ export interface ProductDocument {
 
 export interface SiteSettings {
   brandName: string;
-  publicBaseUrl: string;
-  batchPrefix: string;
 }
 
 export interface BatteryData {
-  version: 2;
+  version: 3;
   settings: SiteSettings;
   products: ProductDocument[];
+}
+
+export type AccessRole = "admin" | "product-manager" | "viewer";
+
+export interface SessionUser {
+  login: string;
+  name: string;
+  avatarUrl: string;
+  role: AccessRole;
 }

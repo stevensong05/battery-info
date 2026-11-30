@@ -1,22 +1,31 @@
-import { Download, FileText } from "lucide-react";
-import { resolvedAsset } from "../lib/format";
+import { useEffect } from "react";
+import { FileText } from "lucide-react";
 import type { ProductDocument } from "../lib/types";
 
 interface PublicDocumentPageProps {
   product?: ProductDocument;
-  batch: string;
 }
 
-export function PublicDocumentPage({
-  product,
-  batch,
-}: PublicDocumentPageProps) {
+export function PublicDocumentPage({ product }: PublicDocumentPageProps) {
+  useEffect(() => {
+    const previousTitle = document.title;
+    const previousLanguage = document.documentElement.lang;
+    document.title = product
+      ? `${product.name} | Product information`
+      : "Product not found";
+    document.documentElement.lang = "en";
+    return () => {
+      document.title = previousTitle;
+      document.documentElement.lang = previousLanguage;
+    };
+  }, [product]);
+
   if (!product) {
     return (
       <main className="public-simple public-not-found">
         <FileText size={30} />
-        <h1>没有找到这个产品</h1>
-        <p>请检查二维码内容，或联系产品提供方。</p>
+        <h1>Product not found</h1>
+        <p>Please check the QR code or contact the product supplier.</p>
       </main>
     );
   }
@@ -29,17 +38,8 @@ export function PublicDocumentPage({
           <h1>{product.name}</h1>
           <p>
             Model: <strong>{product.model}</strong>
-            <i />
-            Production batch: <strong>{batch}</strong>
           </p>
         </div>
-        <a
-          href={resolvedAsset(product.documentUrl)}
-          download={product.documentName}
-        >
-          <Download size={16} />
-          下载原始 Word
-        </a>
       </header>
       <article
         className="word-content"
@@ -47,7 +47,7 @@ export function PublicDocumentPage({
       />
       <footer className="public-document-footer">
         <span>{product.model}</span>
-        <span>{batch}</span>
+        <span>Product information</span>
       </footer>
     </main>
   );
