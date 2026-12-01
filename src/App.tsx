@@ -9,7 +9,7 @@ import {
   saveGithubToken,
 } from "./lib/github";
 import { githubRepository } from "./lib/site";
-import { loadWorkingData, saveWorkingData } from "./lib/storage";
+import { loadWorkingData } from "./lib/storage";
 import type { BatteryData, SessionUser } from "./lib/types";
 
 function currentPath(): string {
@@ -31,10 +31,6 @@ function App() {
     window.addEventListener("hashchange", onHashChange);
     return () => window.removeEventListener("hashchange", onHashChange);
   }, []);
-
-  useEffect(() => {
-    saveWorkingData(data);
-  }, [data]);
 
   const establishSession = async (token: string) => {
     const nextSession = await authenticateGithub(githubRepository, token);

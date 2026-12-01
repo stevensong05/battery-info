@@ -526,6 +526,11 @@ export function AdminPage({
                 </div>
               </article>
             ))}
+            {!sortedProducts.length && (
+              <div className="empty-products">
+                暂无产品。管理员或产品经理可以上传 Word 文档添加产品。
+              </div>
+            )}
           </div>
         </section>
       </main>

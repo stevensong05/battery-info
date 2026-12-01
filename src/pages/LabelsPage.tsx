@@ -129,6 +129,11 @@ export function LabelsPage({ data, onNavigate }: LabelsPageProps) {
                 </span>
               </button>
             ))}
+            {!data.products.length && (
+              <div className="empty-products">
+                暂无产品，请先在产品管理页面上传 Word 文档。
+              </div>
+            )}
           </div>
         </section>
 

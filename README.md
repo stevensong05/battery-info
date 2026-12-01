@@ -11,7 +11,7 @@
 - 不再使用月度生产批次号
 - 扫码页全部为英文
 - 产品名称自动使用 Word 文件名
-- 当前 7 份 Word 已导入
+- 原有产品数据已清空
 
 ## 权限设置
 
@@ -86,13 +86,8 @@ https://qr.example.com/#/p/et-d0726
 
 ## 当前产品
 
-- ET-D0726 EU Battery Compliance & Traceability Information
-- ET-D0727 EU Battery Compliance & Traceability Information
-- ET-D0728 EU Battery Compliance & Traceability Information
-- ET-D1813 EU Battery Compliance & Traceability Information
-- ET-D2405 EU Battery Compliance & Traceability Information
-- ET2310 EU Battery Compliance & Traceability Information
-- RY-BP-4.0AH EU Battery Compliance & Traceability Information
+产品或二维码列表当前为空。原始 Word 源文件仍保留在 `products/`
+目录中，但不会显示在网站上，也不会通过公开路径继续下载。
 
 ## 本地运行
 
